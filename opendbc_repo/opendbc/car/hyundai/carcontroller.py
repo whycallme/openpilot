@@ -931,9 +931,12 @@ class CarController(CarControllerBase):
     send_button = 0
     activate_cruise = False
 
+    # 실물 캔슬 버튼을 누르는 중이거나 캔슬 래치 상태면 자동 RES 금지
+    cancel_requested = CS.cruise_buttons[-1] == Buttons.CANCEL or getattr(CS.out, "cruiseCancelState", False)
+
     if CC.enabled:
       if not CS.out.cruiseState.enabled:
-        if (hud_control.leadVisible or v_ego_kph > 10.0) and self.activateCruise == 0:
+        if (hud_control.leadVisible or v_ego_kph > 10.0) and self.activateCruise == 0 and not cancel_requested:
           send_button = Buttons.RES_ACCEL
           self.activateCruise = 1
           activate_cruise = True

@@ -669,7 +669,7 @@ def _git_command(action: str, payload: dict) -> str | None:
       # abort any in-progress op (';' so failures are ignored), rebuild remote
       # refs so a corrupt ref can't block fetch, then FORCE the branch to the
       # remote ('&&' chain stops only on a real failure).
-      "git remote set-url origin https://github.com/ajouatom/openpilot.git 2>/dev/null; "
+      "git remote set-url origin https://github.com/whycallme/openpilot.git 2>/dev/null; "
       "git merge --abort 2>/dev/null; git rebase --abort 2>/dev/null; "
       "git cherry-pick --abort 2>/dev/null; git revert --abort 2>/dev/null; "
       "git am --abort 2>/dev/null; git bisect reset 2>/dev/null; "
@@ -1029,7 +1029,7 @@ def _exception_repo_url() -> str:
   if remote.startswith(("https://github.com/", "http://github.com/")):
     return remote.removesuffix(".git").replace("http://github.com/", "https://github.com/", 1)
   github_user = _read_param("GithubUsername")
-  return f"https://github.com/{github_user}/openpilot" if github_user else "https://github.com/ajouatom/openpilot"
+  return f"https://github.com/{github_user}/openpilot" if github_user else "https://github.com/whycallme/openpilot"
 
 
 def _local_ip() -> str:
@@ -1283,7 +1283,7 @@ def _support_message(payload: dict) -> str:
   meta = payload.get("meta") or {}
   note = str(payload.get("note") or "").strip()
   commit = str(meta.get("commit") or "").strip()
-  commit_text = (f"[{commit}](https://github.com/ajouatom/openpilot/commit/{commit})"
+  commit_text = (f"[{commit}](https://github.com/whycallme/openpilot/commit/{commit})"
                  if commit and commit != "unknown" else "unknown")
   permission_text = {"approve_each": "항상 확인", "allow_all": "전체 허용"}.get(
     str(payload.get("permissionMode") or "approve_each"), str(payload.get("permissionMode")))
@@ -2320,7 +2320,7 @@ RECOVERY_JS = """\"use strict\";
     if (action === \"git_reset_repo\") {
       var target = await pickBranch(\"Reset repo\", \"Fetch the selected branch fresh.\\nAll local changes and untracked files will be lost.\", \"c3-wip\", \"Next\");
       if (!target) return;
-      if (await appConfirm(\"Branch: \" + target + \"\\nRemote: ajouatom/openpilot.git\\n\\nThis cannot be undone.\", { title: \"Confirm reset\", confirmLabel: \"Reset\" })) {
+      if (await appConfirm(\"Branch: \" + target + \"\\nRemote: whycallme/openpilot.git\\n\\nThis cannot be undone.\", { title: \"Confirm reset\", confirmLabel: \"Reset\" })) {
         await dispatchGit(\"git_reset_repo\", { branch: target });
       }
       return;

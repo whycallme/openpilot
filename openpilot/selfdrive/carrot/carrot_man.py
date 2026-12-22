@@ -818,7 +818,7 @@ class CarrotMan:
     github_user = self._param_text("GithubUsername")
     if github_user:
       return f"https://github.com/{github_user}/openpilot"
-    return "https://github.com/ajouatom/openpilot"
+    return "https://github.com/whycallme/openpilot"
 
   def _tmux_discord_content(self, tmux_why, web_ok, web_response):
     branch = self._param_text("GitBranch", "unknown")

@@ -1,0 +1,34 @@
+From 0f4cb1cb0ba5991a97a7a005220595c68c209018 Mon Sep 17 00:00:00 2001
+From: whycallme <imedia0@gmail.com>
+Date: Tue, 15 Dec 2026 00:30:20 +0900
+Subject: [PATCH] Hyundai: block automatic RES while cruise cancel is held or
+ latched
+
+On stock-longitudinal (pcmCruise) cars the stock SCC turns off before openpilot receives pcmDisable. In that window CC.enabled is still true while cruiseState.enabled is false, so make_spam_button() sent RES and re-enabled SCC, making one CANCEL press ineffective.
+
+Suppress the automatic RES while the physical CANCEL button is held or the Carrot cruise-cancel latch is set. The latch is cleared by SET/RES/+/-; getattr keeps test fixtures without the cereal field working. Applies to Genesis GV70 2.5T (2023) HDA1 with stock radar SCC.
+---
+ opendbc_repo/opendbc/car/hyundai/carcontroller.py | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/opendbc_repo/opendbc/car/hyundai/carcontroller.py b/opendbc_repo/opendbc/car/hyundai/carcontroller.py
+index 028707f58..b234b0055 100644
+--- a/opendbc_repo/opendbc/car/hyundai/carcontroller.py
++++ b/opendbc_repo/opendbc/car/hyundai/carcontroller.py
+@@ -931,9 +931,12 @@ class CarController(CarControllerBase):
+     send_button = 0
+     activate_cruise = False
+ 
++    # 실물 캔슬 버튼을 누르는 중이거나 캔슬 래치 상태면 자동 RES 금지
++    cancel_requested = CS.cruise_buttons[-1] == Buttons.CANCEL or getattr(CS.out, "cruiseCancelState", False)
++
+     if CC.enabled:
+       if not CS.out.cruiseState.enabled:
+-        if (hud_control.leadVisible or v_ego_kph > 10.0) and self.activateCruise == 0:
++        if (hud_control.leadVisible or v_ego_kph > 10.0) and self.activateCruise == 0 and not cancel_requested:
+           send_button = Buttons.RES_ACCEL
+           self.activateCruise = 1
+           activate_cruise = True
+-- 
+2.56.1.windows.2
+

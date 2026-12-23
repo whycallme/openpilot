@@ -18,6 +18,33 @@
 
 - 원본 `ajouatom/openpilot` `carrot-wip`의 `da550a80` (2026-12-14, "Hyundai: isolate 2027 GV80 PE firmware, navigation and GNSS support (#627)")에서 분기했습니다.
 
+## 디바이스 업데이트 방법
+
+### 원본이 설치된 디바이스를 내 브랜치로 처음 옮길 때
+원본이 설치돼 있으면 디바이스의 「저장소 초기화」 메뉴가 `ajouatom/openpilot` 을 가리키므로(0003 이전 코드), 처음 한 번은 아래 중 하나로 옮깁니다.
+- **재설치:** 설정에서 소프트웨어 제거 → Custom Software 에 `installer.comma.ai/whycallme/openpilot` 입력 (기본 브랜치 `carrot-wip`). 설정값(`/data/params`)은 보통 유지됩니다.
+- **SSH:**
+  ```
+  cd /data/openpilot
+  git remote set-url origin https://github.com/whycallme/openpilot.git
+  git fetch origin carrot-wip
+  git checkout -B carrot-wip origin/carrot-wip
+  sudo reboot
+  ```
+  디바이스에서 직접 고친 파일은 사라지고, 부팅 후 첫 빌드가 오래 걸립니다.
+
+옮긴 뒤에는 0003 덕분에 「저장소 초기화」가 내 저장소(`whycallme`)를 봅니다.
+
+### 이후 업데이트
+- **git pull (웹 Tools의 `git pull`)**: `git reset --hard` 후 `git merge --ff-only` 로 받습니다. 내 브랜치가 앞으로만 쌓였을 때(내 패치만 추가한 일반 커밋 푸시)만 성공합니다.
+- **`apply.sh` 로 upstream 최신 위에 재적용한 뒤(force push)**: 이력이 다시 쓰여 ff-only 가 실패합니다. 이때는 웹 Tools 의 **「저장소 초기화」(Reset Repository)** 를 씁니다.
+  - 동작: `origin` 을 `whycallme/openpilot` 으로 설정 → 모든 브랜치 추적 설정 → origin 외 리모트 삭제 → lock/깨진 ref 정리 후 `git fetch origin --prune --force` → 브랜치 목록에서 고른 브랜치로 맞춤.
+  - 즉 이력 재작성 이후의 갱신용 복구 기능이며, 이름이 낯설어도 업데이트에 쓰는 것이 맞습니다.
+
+### 호환성
+- 0001~0004 는 새 설정 항목을 만들지 않고 설정 파일 구조를 바꾸지 않습니다(0002 는 CAN 바이트 1개, 0003 은 URL 문자열). Carrot assist 쪽 코드는 건드리지 않습니다.
+- 다만 디바이스에 설치된 원본 버전이 이 브랜치의 기준 버전과 다르면 버전 간 설정 차이가 있을 수 있으니, 처음 옮긴 뒤 assist 와 설정이 정상인지 확인합니다. (코드 검토 기준이며 디바이스 실측은 아님)
+
 ## 수정 기록 (원본 대비) — 수정할 때마다 반드시 여기에 추가
 
 패치는 `mypatches/000N-*.patch` 로 관리하며, `bash mypatches/apply.sh` 가 upstream 최신 위에 순서대로 다시 적용합니다.

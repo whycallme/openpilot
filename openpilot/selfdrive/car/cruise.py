@@ -11,6 +11,7 @@ from openpilot.selfdrive.carrot.bluetooth.model import BLUETOOTH_CANCEL, Command
 from openpilot.selfdrive.carrot.assistant_speed import AssistantSpeed
 from openpilot.selfdrive.car.toyota_pcm_speed import ToyotaPcmSetSpeedSync
 from openpilot.selfdrive.car.parallax_auto import ParallaxAuto
+from openpilot.selfdrive.car.coast_resume import CoastResume
 
 from opendbc.car import structs
 GearShifter = structs.CarState.GearShifter
@@ -219,6 +220,7 @@ class VCruiseCarrot:
     self.soft_hold_on_cancel = self.params.get_bool("SoftHoldOnCancel")
     self._cruise_ready = False
     self._cruise_cancel_state = False
+    self.coast_resume = CoastResume()  # fork: mypatches/0004
     self._pause_auto_speed_up = False
     self._activate_cruise = 0
     self._cruise_available = False
@@ -422,6 +424,13 @@ class VCruiseCarrot:
     buttons_start, buttons_cpu_start = time.monotonic_ns(), time.thread_time_ns()
     v_cruise_kph = self._update_cruise_buttons(CS, CC, self.v_cruise_kph)
     buttons_end, buttons_cpu_end = time.monotonic_ns(), time.thread_time_ns()
+    if self.CP.pcmCruise and self.coast_resume.update(
+        CC.enabled, self._cruise_cancel_state, CS.brakePressed or CS.gasPressed, self.v_ego_kph_set,
+        CS.cruiseState.speed * CV.MS_TO_KPH, self.d_rel, self.v_lead_kph):
+      self._cruise_control(1, -1, "Cruise on (coast resume)", allow_cancel_state=True, manual=True)
+      if self._activate_cruise > 0:
+        self._cruise_cancel_state = False
+        self.coast_resume.disarm()
     if self.assistant_speed.active:
       self._lat_enabled = previous_lat_enabled  # A speed request must not enable lateral control.
     pcm_speed = self.toyota_pcm_speed_sync.update(
@@ -821,6 +830,8 @@ class VCruiseCarrot:
           self._lat_enabled = False
           self._add_log("Lateral " + "enabled" if self._lat_enabled else "disabled")
         self._cruise_cancel_state = True
+        if self.CP.pcmCruise:
+          self.coast_resume.arm()
         #self._v_cruise_kph_at_brake = 0
     else:
       if button_type == ButtonType.accelCruise:

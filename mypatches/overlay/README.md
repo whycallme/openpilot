@@ -18,7 +18,25 @@
 
 - 원본 `ajouatom/openpilot` `carrot-wip`의 `da550a80` (2026-12-14, "Hyundai: isolate 2027 GV80 PE firmware, navigation and GNSS support (#627)")에서 분기했습니다.
 
+## 수정 기록 (원본 대비) — 수정할 때마다 반드시 여기에 추가
+
+패치는 `mypatches/000N-*.patch` 로 관리하며, `bash mypatches/apply.sh` 가 upstream 최신 위에 순서대로 다시 적용합니다.
+
+| 패치 | 종류 | 건드린 원본 파일 | 요약 |
+|---|---|---|---|
+| 0001 | 원본 수정 | `opendbc_repo/opendbc/car/hyundai/carcontroller.py` | 캔슬 중 자동 RES 차단 (3줄) |
+| 0002 | 원본 수정 | `opendbc_repo/opendbc/car/hyundai/hyundaicanfd.py` | LFA VALUE64 100→0 |
+| 0003 | 원본 수정 | `openpilot/selfdrive/carrot/` 의 `carrot_man.py`, `recovery/server.py`, `server/features/tools/dispatcher.py`, `web/js/generated/tools.js`, `web/src/features/tools/runtime.js` | `ajouatom/openpilot` → `whycallme/openpilot` |
+| 0004 | 원본 수정 11줄 + 신규 파일 | `openpilot/selfdrive/car/cruise.py` (+ 신규 `coast_resume.py`, `tests/test_coast_resume.py`) | 캔슬 일시중지 후 코스팅 중 자동 크루즈 재개 |
+
 ## 수정한 부분
+
+0. (0004) `openpilot/selfdrive/car/cruise.py` + 신규 `openpilot/selfdrive/car/coast_resume.py` — 캔슬 일시중지 코스팅 자동 재개 (`pcmCruise` 전용)
+   - `cruise.py` 변경은 11줄: import 1, `__init__` 에 `self.coast_resume = CoastResume()`, 짧은 CANCEL 분기에서 `coast_resume.arm()`, `update()` 에서 재개 판정 훅(재개 시 `_cruise_control(1, ...)` 호출 후 캔슬 래치 해제).
+   - 판정 로직은 전부 신규 파일 `coast_resume.py` 에 있고, 숫자 상수 5개(`DEBOUNCE`, `OVERSHOOT_KPH`, `LEAD_SLOWER_KPH`, `LEAD_GAP_S`, `MIN_KPH`)로 튜닝합니다.
+   - 재개 조건 (둘 중 하나가 0.2초 유지): A. 일시중지 중 설정속도 +2km/h 초과로 올라갔다가 설정속도 이하로 복귀 / B. 선행차가 `min(내속도, 설정속도)-2km/h` 보다 느리고 거리가 내 속도 3.5초 이내.
+   - 켜기만 하며 끄지 않습니다. 브레이크·가스·SET/RES/±, 롱프레스 캔슬이면 판정을 해제합니다. 설정속도를 넘은 적이 없으면 A는 작동하지 않습니다.
+   - 실차 미검증: 일시중지 중 VSetDis 유지 여부, `speed_from_pcm` 설정, 선행차 감지 지연.
 
 1. `opendbc_repo/opendbc/car/hyundai/carcontroller.py` — `make_spam_button()`
    - 실물 CANCEL 버튼을 누르는 중이거나 취소 래치(`cruiseCancelState`)가 켜져 있으면 자동 RES 전송을 막습니다.
@@ -28,6 +46,8 @@
    - 원본 이슈 #530의 수정(ksp0516 `fix2`, `0bc8f25`)이며, `lfafix` 브랜치의 `3ca5efe6`과 같은 변경입니다.
 
 ## 수정한 이유
+
+0. (0004) 롱컨 전제 기능 대신 순정 롱컨(비롱컨)에 맞춘 사용 방식: 내리막에서 CANCEL 로 크루즈를 일시중지하고 코스팅하다가, 속도가 설정속도로 돌아오거나 느린 선행차가 나타나면 자동으로 다시 켭니다. 캔슬은 항상 운전자가 직접 누릅니다.
 
 1. 비롱컨(순정 SCC 사용) 차량에서 CANCEL 버튼을 일시정지 용도로 사용할 때, 순정 SCC가 먼저 꺼지고 openpilot이 `pcmDisable`을 받기 전까지 몇 프레임 동안 `CC.enabled=True`, `cruiseState.enabled=False` 상태가 생깁니다.
    - 이 틈에 자동 RES가 전송되어 순정 SCC가 곧바로 다시 켜지므로, CANCEL을 한 번 눌러도 크루즈가 한 번에 취소되지 않았습니다.

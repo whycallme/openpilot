@@ -54,7 +54,7 @@
 | 0002 | 원본 수정 | `opendbc_repo/opendbc/car/hyundai/hyundaicanfd.py` | LFA VALUE64 100→0 |
 | 0003 | 원본 수정 | `openpilot/selfdrive/carrot/` 의 `carrot_man.py`, `recovery/server.py`, `server/features/tools/dispatcher.py`, `web/js/generated/tools.js`, `web/src/features/tools/runtime.js` | `ajouatom/openpilot` → `whycallme/openpilot` |
 | 0005 | 원본 수정 3줄 + 테스트 | `opendbc_repo/opendbc/car/hyundai/carcontroller.py` (+ `tests/test_jerk.py`) | 메인(크루즈) 버튼 누름/크루즈 꺼짐 중 자동 RES 차단 |
-| 0004 | 원본 수정 11줄 + 신규 파일 | `openpilot/selfdrive/car/cruise.py` (+ 신규 `coast_resume.py`, `tests/test_coast_resume.py`) | 캔슬 일시중지 후 코스팅 중 자동 크루즈 재개 |
+| 0004 | 원본 수정 13줄(`autoGasTokSpeed`, `CruiseCoastingPercent` 읽기·전달 포함) + 신규 파일 | `openpilot/selfdrive/car/cruise.py` (+ 신규 `coast_resume.py`, `tests/test_coast_resume.py`) | 캔슬 일시중지 후 코스팅 중 자동 크루즈 재개 |
 
 ## 수정한 부분
 
@@ -63,9 +63,9 @@
    - 실차 미검증.
 
 0. (0004) `openpilot/selfdrive/car/cruise.py` + 신규 `openpilot/selfdrive/car/coast_resume.py` — 캔슬 일시중지 코스팅 자동 재개 (`pcmCruise` 전용)
-   - `cruise.py` 변경은 11줄: import 1, `__init__` 에 `self.coast_resume = CoastResume()`, 짧은 CANCEL 분기에서 `coast_resume.arm()`, `update()` 에서 재개 판정 훅(재개 시 `_cruise_control(1, ...)` 호출 후 캔슬 래치 해제).
-   - 판정 로직은 전부 신규 파일 `coast_resume.py` 에 있고, 숫자 상수 5개(`DEBOUNCE`, `OVERSHOOT_KPH`, `LEAD_SLOWER_KPH`, `LEAD_GAP_S`, `MIN_KPH`)로 튜닝합니다.
-   - 재개 조건 (둘 중 하나가 0.2초 유지): A. 일시중지 중 설정속도 +2km/h 초과로 올라갔다가 설정속도 이하로 복귀 / B. 선행차가 `min(내속도, 설정속도)-2km/h` 보다 느리고 거리가 내 속도 3.5초 이내.
+   - `cruise.py` 변경은 13줄: import 1, `__init__` 에 `self.coast_resume = CoastResume()`, 짧은 CANCEL 분기에서 `coast_resume.arm()`, `update()` 에서 재개 판정 훅(재개 시 `_cruise_control(1, ...)` 호출 후 캔슬 래치 해제).
+   - 판정 로직은 전부 신규 파일 `coast_resume.py` 에 있고, 숫자 상수 6개(`DEBOUNCE`, `HOLD_C`, `OVERSHOOT_KPH`, `LEAD_SLOWER_KPH`, `LEAD_GAP_S`, `MIN_KPH`)로 튜닝합니다.
+   - 재개 조건 (A·B 는 0.2초 유지, C 는 2초 유지; 하나라도 충족): A. 일시중지 중 설정속도 +2km/h 초과로 올라갔다가 설정속도 이하로 복귀 / B. 선행차가 `min(내속도, 설정속도)-2km/h` 보다 느리고 거리가 내 속도 3.5초 이내이며, 내 속도가 `AutoGasTokSpeed`(설정 화면 「오토크루즈: 엑셀톡 시작속도」) 이상일 때만 (기본값 0이면 하한은 30km/h; A 에는 적용 안 함, `cruise.py` 훅에서 `self.autoGasTokSpeed` 전달). C. 내 속도가 `설정속도 × (1 + CruiseCoastingPercent/100)` 이상인 상태가 2초(200프레임) 이상 유지 (설정 「크루즈 코스팅 여유」 1~10%, 0이면 C 꺼짐; AutoGasTokSpeed 하한은 적용 안 함). 이 설정은 원래 롱컨 차량의 플래너 전용이라 순정 롱컨에서는 다른 효과가 없습니다. 재개 후 감속은 순정 SCC 가 저장된 설정속도로 복귀하며 수행(RES 가 현재 속도로 설정해 버리는 차종이 아닌지 실차 확인 필요).
    - 켜기만 하며 끄지 않습니다. 브레이크·가스·SET/RES/±, 롱프레스 캔슬이면 판정을 해제합니다. 설정속도를 넘은 적이 없으면 A는 작동하지 않습니다.
    - 실차 미검증: 일시중지 중 VSetDis 유지 여부, `speed_from_pcm` 설정, 선행차 감지 지연.
 

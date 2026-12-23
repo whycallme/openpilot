@@ -294,6 +294,7 @@ class VCruiseCarrot:
       self.autoCruiseControl = self.params.get_int("AutoCruiseControl")  # mode index, independent of speed units
       self.soft_hold_on_cancel = self.params.get_bool("SoftHoldOnCancel")
       self.autoGasTokSpeed = self.params.get_int("AutoGasTokSpeed") * unit_factor
+      self.coastingPercent = self.params.get_int("CruiseCoastingPercent")  # fork: coast_resume C
       self.autoGasCancelSpeed = self.params.get_int("AutoGasCancelSpeed") * unit_factor
       self.autoGasSyncSpeed = self.params.get_int("AutoGasSyncSpeed")
       self.applyModelSpeed = self.params.get_float("ApplyModelSpeed") * 0.01
@@ -426,7 +427,8 @@ class VCruiseCarrot:
     buttons_end, buttons_cpu_end = time.monotonic_ns(), time.thread_time_ns()
     if self.CP.pcmCruise and self.coast_resume.update(
         CC.enabled, self._cruise_cancel_state, CS.brakePressed or CS.gasPressed, self.v_ego_kph_set,
-        CS.cruiseState.speed * CV.MS_TO_KPH, self.d_rel, self.v_lead_kph):
+        CS.cruiseState.speed * CV.MS_TO_KPH, self.d_rel, self.v_lead_kph, self.autoGasTokSpeed,
+        self.coastingPercent):
       self._cruise_control(1, -1, "Cruise on (coast resume)", allow_cancel_state=True, manual=True)
       if self._activate_cruise > 0:
         self._cruise_cancel_state = False

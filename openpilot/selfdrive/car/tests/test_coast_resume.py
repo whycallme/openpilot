@@ -1,4 +1,4 @@
-from openpilot.selfdrive.car.coast_resume import CoastResume, DEBOUNCE
+from openpilot.selfdrive.car.coast_resume import CoastResume, DEBOUNCE, HOLD_C
 
 
 def run(cr, n, **kw):
@@ -40,3 +40,27 @@ def test_driver_cancels_logic():
 
 def test_waits_for_stock_scc_off():
   assert not run(armed(), DEBOUNCE * 2, enabled=True, d_rel=40, v_lead_kph=90)
+
+
+def test_slow_lead_needs_tok_speed():
+  cr = armed()
+  assert not run(cr, DEBOUNCE * 2, d_rel=40, v_lead_kph=90, tok_kph=120)  # ego 110 < 120
+  assert run(cr, DEBOUNCE, d_rel=40, v_lead_kph=90, tok_kph=100)
+  cr = armed()                                                           # A is not gated by tok_kph
+  run(cr, 1)
+  assert run(cr, DEBOUNCE, v_ego_kph=104, tok_kph=150)
+
+
+def test_margin_hold_resumes():
+  cr = armed()
+  assert not run(cr, HOLD_C * 2, v_ego_kph=108, coast_pct=5)             # 105*1.05=110.25 not reached
+  assert not run(cr, HOLD_C - 1, v_ego_kph=111, coast_pct=5)
+  assert run(cr, 1, v_ego_kph=111, coast_pct=5)
+
+
+def test_margin_off_and_reset():
+  assert not run(armed(), HOLD_C * 2, v_ego_kph=130, coast_pct=0)        # 0 = off
+  cr = armed()
+  run(cr, HOLD_C - 1, v_ego_kph=111, coast_pct=5)
+  run(cr, 1, v_ego_kph=109, coast_pct=5)                                 # dipped: timer restarts
+  assert not run(cr, HOLD_C - 1, v_ego_kph=111, coast_pct=5)

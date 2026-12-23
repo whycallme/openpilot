@@ -37,9 +37,8 @@
 
 ### 이후 업데이트
 - **git pull (웹 Tools의 `git pull`)**: `git reset --hard` 후 `git merge --ff-only` 로 받습니다. 내 브랜치가 앞으로만 쌓였을 때(내 패치만 추가한 일반 커밋 푸시)만 성공합니다.
-- **`apply.sh` 로 upstream 최신 위에 재적용한 뒤(force push)**: 이력이 다시 쓰여 ff-only 가 실패합니다. 이때는 웹 Tools 의 **「저장소 초기화」(Reset Repository)** 를 씁니다.
-  - 동작: `origin` 을 `whycallme/openpilot` 으로 설정 → 모든 브랜치 추적 설정 → origin 외 리모트 삭제 → lock/깨진 ref 정리 후 `git fetch origin --prune --force` → 브랜치 목록에서 고른 브랜치로 맞춤.
-  - 즉 이력 재작성 이후의 갱신용 복구 기능이며, 이름이 낯설어도 업데이트에 쓰는 것이 맞습니다.
+- **upstream 반영**: 사용자 요청 시 충돌을 먼저 검토(`git merge-tree`)한 뒤 `git merge upstream/carrot-wip` 로 내 브랜치에 병합해 일반 push 합니다. 이력이 누적만 되므로 웹 `git pull`(ff-only)이 그대로 동작합니다.
+- 과거 `apply.sh` 재적용(force push) 방식 시절에 어긋난 기기는 웹 Tools 의 **「저장소 초기화」** 로 1회 맞춥니다.
 
 ### 호환성
 - 0001~0005 는 새 설정 항목을 만들지 않고 설정 파일 구조를 바꾸지 않습니다(0002 는 CAN 바이트 1개, 0003 은 URL 문자열). Carrot assist 쪽 코드는 건드리지 않습니다.
@@ -47,7 +46,7 @@
 
 ## 수정 기록 (원본 대비) — 수정할 때마다 반드시 여기에 추가
 
-패치는 `mypatches/000N-*.patch` 로 관리하며, `bash mypatches/apply.sh` 가 upstream 최신 위에 순서대로 다시 적용합니다.
+2026-12-23 부터 패치 큐(`mypatches/`)는 폐기하고 일반 커밋+병합으로 관리합니다. 원본 대비 전체 변경은 `git diff upstream/carrot-wip...HEAD`. 아래 번호는 커밋 이력의 구분용입니다.
 
 | 패치 | 종류 | 건드린 원본 파일 | 요약 |
 |---|---|---|---|

@@ -397,3 +397,19 @@ def test_carrot_cruise_fixed_decel_only_yields_to_active_parallax():
     cc.longActive = long_active
     jerk.check_carrot_cruise(cc, cs, SimpleNamespace(atcDistance=0), False, .3, .3)
     assert jerk.carrot_cruise == expected
+
+
+@pytest.mark.parametrize('main_held,available,expected', [(1, True, 0), (0, False, 0), (0, True, 1)])
+def test_no_auto_res_while_main_button_or_cruise_unavailable(main_held, available, expected):
+  controller = CarController.__new__(CarController)
+  controller.activateCruise = 0
+  controller.prev_clu_speed = 72
+  controller.button_spam1 = controller.button_spam2 = 8
+  controller.frame = 100
+  controller.last_button_frame = controller.button_wait = controller.button_spamming_count = 0
+  CC = SimpleNamespace(enabled=True, hudControl=SimpleNamespace(setSpeed=20, leadVisible=True),
+                       cruiseControl=SimpleNamespace(resume=False))
+  CS = SimpleNamespace(is_metric=True, cruise_buttons=[0], main_buttons=[main_held], out=SimpleNamespace(
+    brakePressed=False, gasPressed=False, brakeHoldActive=False, parkingBrake=False, vEgo=20, activateCruise=0,
+    cruiseState=SimpleNamespace(speed=20, enabled=False, available=available)))
+  assert controller.make_spam_button(CC, CS) == expected

@@ -936,7 +936,9 @@ class CarController(CarControllerBase):
 
     if CC.enabled:
       if not CS.out.cruiseState.enabled:
-        if (hud_control.leadVisible or v_ego_kph > 10.0) and self.activateCruise == 0 and not cancel_requested:
+        # 메인(크루즈) 버튼을 누르는 중이거나 크루즈가 꺼진(available=False) 상태면 자동 RES 금지 (0005)
+        main_off = bool(CS.main_buttons[-1]) or not CS.out.cruiseState.available
+        if (hud_control.leadVisible or v_ego_kph > 10.0) and self.activateCruise == 0 and not cancel_requested and not main_off:
           send_button = Buttons.RES_ACCEL
           self.activateCruise = 1
           activate_cruise = True

@@ -42,7 +42,7 @@
   - 즉 이력 재작성 이후의 갱신용 복구 기능이며, 이름이 낯설어도 업데이트에 쓰는 것이 맞습니다.
 
 ### 호환성
-- 0001~0004 는 새 설정 항목을 만들지 않고 설정 파일 구조를 바꾸지 않습니다(0002 는 CAN 바이트 1개, 0003 은 URL 문자열). Carrot assist 쪽 코드는 건드리지 않습니다.
+- 0001~0005 는 새 설정 항목을 만들지 않고 설정 파일 구조를 바꾸지 않습니다(0002 는 CAN 바이트 1개, 0003 은 URL 문자열). Carrot assist 쪽 코드는 건드리지 않습니다.
 - 다만 디바이스에 설치된 원본 버전이 이 브랜치의 기준 버전과 다르면 버전 간 설정 차이가 있을 수 있으니, 처음 옮긴 뒤 assist 와 설정이 정상인지 확인합니다. (코드 검토 기준이며 디바이스 실측은 아님)
 
 ## 수정 기록 (원본 대비) — 수정할 때마다 반드시 여기에 추가
@@ -54,9 +54,14 @@
 | 0001 | 원본 수정 | `opendbc_repo/opendbc/car/hyundai/carcontroller.py` | 캔슬 중 자동 RES 차단 (3줄) |
 | 0002 | 원본 수정 | `opendbc_repo/opendbc/car/hyundai/hyundaicanfd.py` | LFA VALUE64 100→0 |
 | 0003 | 원본 수정 | `openpilot/selfdrive/carrot/` 의 `carrot_man.py`, `recovery/server.py`, `server/features/tools/dispatcher.py`, `web/js/generated/tools.js`, `web/src/features/tools/runtime.js` | `ajouatom/openpilot` → `whycallme/openpilot` |
+| 0005 | 원본 수정 3줄 + 테스트 | `opendbc_repo/opendbc/car/hyundai/carcontroller.py` (+ `tests/test_jerk.py`) | 메인(크루즈) 버튼 누름/크루즈 꺼짐 중 자동 RES 차단 |
 | 0004 | 원본 수정 11줄 + 신규 파일 | `openpilot/selfdrive/car/cruise.py` (+ 신규 `coast_resume.py`, `tests/test_coast_resume.py`) | 캔슬 일시중지 후 코스팅 중 자동 크루즈 재개 |
 
 ## 수정한 부분
+
+0. (0005) `opendbc_repo/opendbc/car/hyundai/carcontroller.py` — `make_spam_button()` 의 `CC.enabled` 분기
+   - 메인(크루즈) 버튼(`CS.main_buttons[-1]`)을 누르는 중이거나 `cruiseState.available=False` 이면 자동 RES 를 보내지 않습니다. 새 설정·상태 없음.
+   - 실차 미검증.
 
 0. (0004) `openpilot/selfdrive/car/cruise.py` + 신규 `openpilot/selfdrive/car/coast_resume.py` — 캔슬 일시중지 코스팅 자동 재개 (`pcmCruise` 전용)
    - `cruise.py` 변경은 11줄: import 1, `__init__` 에 `self.coast_resume = CoastResume()`, 짧은 CANCEL 분기에서 `coast_resume.arm()`, `update()` 에서 재개 판정 훅(재개 시 `_cruise_control(1, ...)` 호출 후 캔슬 래치 해제).
@@ -73,6 +78,8 @@
    - 원본 이슈 #530의 수정(ksp0516 `fix2`, `0bc8f25`)이며, `lfafix` 브랜치의 `3ca5efe6`과 같은 변경입니다.
 
 ## 수정한 이유
+
+0. (0005) 0001 의 캔슬과 같은 지연 문제: 메인 버튼을 누르면 순정 SCC 는 즉시 꺼지지만 `main_enabled` 토글은 버튼을 뗄 때 일어나고 `wrongCarMode` 로 `CC.enabled` 가 내려가기까지 몇 프레임이 더 걸려, 그 틈에 자동 RES 가 순정 SCC 를 다시 켰습니다.
 
 0. (0004) 롱컨 전제 기능 대신 순정 롱컨(비롱컨)에 맞춘 사용 방식: 내리막에서 CANCEL 로 크루즈를 일시중지하고 코스팅하다가, 속도가 설정속도로 돌아오거나 느린 선행차가 나타나면 자동으로 다시 켭니다. 캔슬은 항상 운전자가 직접 누릅니다.
 

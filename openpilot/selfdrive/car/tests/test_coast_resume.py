@@ -1,4 +1,4 @@
-from openpilot.selfdrive.car.coast_resume import CoastResume, DEBOUNCE, HOLD_C
+from openpilot.selfdrive.car.coast_resume import CoastResume, DEBOUNCE, HOLD_C, RETRY
 
 
 def run(cr, n, **kw):
@@ -64,3 +64,21 @@ def test_margin_off_and_reset():
   run(cr, HOLD_C - 1, v_ego_kph=111, coast_pct=5)
   run(cr, 1, v_ego_kph=109, coast_pct=5)                                 # dipped: timer restarts
   assert not run(cr, HOLD_C - 1, v_ego_kph=111, coast_pct=5)
+
+
+def test_set_speed_remembered_when_vsetdis_reads_zero():
+  cr = armed()
+  run(cr, 1, enabled=True, v_ego_kph=105)                                # SCC on: remember 105
+  run(cr, 1, v_ego_kph=110, set_kph=0)                                    # paused, VSetDis=0: overshoot
+  assert not run(cr, DEBOUNCE - 1, v_ego_kph=104, set_kph=0)
+  assert run(cr, 1, v_ego_kph=104, set_kph=0)
+
+
+def test_resume_retries_until_scc_on():
+  cr = armed()
+  run(cr, 1)
+  assert run(cr, DEBOUNCE, v_ego_kph=104)
+  assert not run(cr, RETRY - 1, v_ego_kph=104, latched=False)             # latch cleared by caller
+  assert run(cr, 1, v_ego_kph=104, latched=False)                         # RES repeated
+  run(cr, 1, enabled=True, latched=False)                                 # SCC back on
+  assert not cr.active

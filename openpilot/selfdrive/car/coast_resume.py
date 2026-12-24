@@ -12,6 +12,7 @@ OVERSHOOT_KPH = 2.0    # must have exceeded the set speed by this much before A 
 LEAD_SLOWER_KPH = 2.0  # lead must be this much slower than min(ego, set speed)
 LEAD_GAP_S = 3.5       # lead closer than this many seconds of travel
 MIN_KPH = 30.0
+RETRY = 50             # frames (0.5 s) between RES retries until stock SCC is back on
 
 
 class CoastResume:
@@ -20,23 +21,38 @@ class CoastResume:
     self.overshot = False
     self.cnt = 0
     self.cnt_c = 0
+    self.last_set = 0.0    # set speed seen while cruise was on (VSetDis can read 0 while stock SCC is off)
+    self.resuming = False
+    self.retry = 0
 
   def arm(self):
-    self.active, self.overshot, self.cnt, self.cnt_c = True, False, 0, 0
-
-  def disarm(self):
-    self.active = False
+    self.active, self.overshot, self.cnt, self.cnt_c, self.resuming = True, False, 0, 0, False
 
   def update(self, enabled, latched, pedal, v_ego_kph, set_kph, d_rel, v_lead_kph, tok_kph=0.0, coast_pct=0):
     """True on the frame cruise should be resumed."""
+    if enabled and set_kph >= MIN_KPH:
+      self.last_set = set_kph
     if not self.active:
       return False
-    if pedal or not latched:   # driver took over / pressed SET, RES, +, -
-      self.active = False
+    if pedal or (not latched and not self.resuming):   # driver took over / pressed SET, RES, +, -
+      self.active = self.resuming = False
       return False
-    if enabled or set_kph < MIN_KPH or v_ego_kph < MIN_KPH:
+    if enabled:
+      self.cnt = self.cnt_c = 0
+      if self.resuming:                                # stock SCC is back on: done
+        self.active = self.resuming = False
+      return False
+    if set_kph < MIN_KPH:
+      set_kph = self.last_set
+    if set_kph < MIN_KPH or v_ego_kph < MIN_KPH:
       self.cnt = self.cnt_c = 0
       return False
+    if self.resuming:                                  # RES is one frame: repeat until SCC is on
+      self.retry -= 1
+      if self.retry > 0:
+        return False
+      self.retry = RETRY
+      return True
     if v_ego_kph > set_kph + OVERSHOOT_KPH:
       self.overshot = True
     back_to_set = self.overshot and v_ego_kph <= set_kph
@@ -45,4 +61,7 @@ class CoastResume:
     self.cnt = self.cnt + 1 if (back_to_set or slow_lead) else 0
     over_margin = coast_pct > 0 and v_ego_kph >= set_kph * (1 + coast_pct / 100)
     self.cnt_c = self.cnt_c + 1 if over_margin else 0
-    return self.cnt >= DEBOUNCE or self.cnt_c >= HOLD_C
+    if self.cnt >= DEBOUNCE or self.cnt_c >= HOLD_C:
+      self.resuming, self.retry = True, RETRY
+      return True
+    return False

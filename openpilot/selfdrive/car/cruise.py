@@ -432,7 +432,6 @@ class VCruiseCarrot:
       self._cruise_control(1, -1, "Cruise on (coast resume)", allow_cancel_state=True, manual=True)
       if self._activate_cruise > 0:
         self._cruise_cancel_state = False
-        self.coast_resume.disarm()
     if self.assistant_speed.active:
       self._lat_enabled = previous_lat_enabled  # A speed request must not enable lateral control.
     pcm_speed = self.toyota_pcm_speed_sync.update(

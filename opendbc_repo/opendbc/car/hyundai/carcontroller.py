@@ -918,6 +918,8 @@ class CarController(CarControllerBase):
 
 
   def make_spam_button(self, CC, CS):
+    if CS.out.cruiseState.enabled:
+      self.activateCruise = 0  # RES latch must not outlive the engagement it requested
     if CS.out.brakePressed or CS.out.brakeHoldActive or CS.out.parkingBrake:
       self.activateCruise = 0
       return 0

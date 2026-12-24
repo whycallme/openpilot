@@ -428,7 +428,7 @@ class VCruiseCarrot:
     if self.CP.pcmCruise and self.coast_resume.update(
         CC.enabled, self._cruise_cancel_state, CS.brakePressed or CS.gasPressed, self.v_ego_kph_set,
         CS.cruiseState.speed * CV.MS_TO_KPH, self.d_rel, self.v_lead_kph, self.autoGasTokSpeed,
-        self.coastingPercent):
+        self.coastingPercent, CS.cruiseState.available, CS.leftBlinker or CS.rightBlinker):
       self._cruise_control(1, -1, "Cruise on (coast resume)", allow_cancel_state=True, manual=True)
       if self._activate_cruise > 0:
         self._cruise_cancel_state = False

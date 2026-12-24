@@ -12,6 +12,7 @@ OVERSHOOT_KPH = 2.0    # must have exceeded the set speed by this much before A 
 LEAD_SLOWER_KPH = 2.0  # lead must be this much slower than min(ego, set speed)
 LEAD_GAP_S = 3.5       # lead closer than this many seconds of travel
 MIN_KPH = 30.0
+DROP_KPH = 5.0         # speed this far below min(tok_kph, set speed) ends the pause logic
 RETRY = 50             # frames (0.5 s) between RES retries until stock SCC is back on
 
 
@@ -28,13 +29,14 @@ class CoastResume:
   def arm(self):
     self.active, self.overshot, self.cnt, self.cnt_c, self.resuming = True, False, 0, 0, False
 
-  def update(self, enabled, latched, pedal, v_ego_kph, set_kph, d_rel, v_lead_kph, tok_kph=0.0, coast_pct=0):
+  def update(self, enabled, latched, pedal, v_ego_kph, set_kph, d_rel, v_lead_kph, tok_kph=0.0, coast_pct=0,
+             available=True, blinker=False):
     """True on the frame cruise should be resumed."""
     if enabled and set_kph >= MIN_KPH:
       self.last_set = set_kph
     if not self.active:
       return False
-    if pedal or (not latched and not self.resuming):   # driver took over / pressed SET, RES, +, -
+    if pedal or not available or (not latched and not self.resuming):   # driver took over / SET, RES, +, - / main off
       self.active = self.resuming = False
       return False
     if enabled:
@@ -44,8 +46,11 @@ class CoastResume:
       return False
     if set_kph < MIN_KPH:
       set_kph = self.last_set
-    if set_kph < MIN_KPH or v_ego_kph < MIN_KPH:
+    if set_kph < MIN_KPH or blinker:                   # blinker: lane change / exit ramp, hold off
       self.cnt = self.cnt_c = 0
+      return False
+    if v_ego_kph < max(MIN_KPH, min(tok_kph, set_kph) - DROP_KPH):   # slowed too far: give up the pause
+      self.active = self.resuming = False
       return False
     if self.resuming:                                  # RES is one frame: repeat until SCC is on
       self.retry -= 1

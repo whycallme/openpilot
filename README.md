@@ -67,6 +67,7 @@
    - 판정 로직은 전부 신규 파일 `coast_resume.py` 에 있고, 숫자 상수 6개(`DEBOUNCE`, `HOLD_C`, `OVERSHOOT_KPH`, `LEAD_SLOWER_KPH`, `LEAD_GAP_S`, `MIN_KPH`)로 튜닝합니다.
    - 재개 조건 (A·B 는 0.2초 유지, C 는 2초 유지; 하나라도 충족): A. 일시중지 중 설정속도 +2km/h 초과로 올라갔다가 설정속도 이하로 복귀 / B. 선행차가 `min(내속도, 설정속도)-2km/h` 보다 느리고 거리가 내 속도 3.5초 이내이며, 내 속도가 `AutoGasTokSpeed`(설정 화면 「오토크루즈: 엑셀톡 시작속도」) 이상일 때만 (기본값 0이면 하한은 30km/h; A 에는 적용 안 함, `cruise.py` 훅에서 `self.autoGasTokSpeed` 전달). C. 내 속도가 `설정속도 × (1 + CruiseCoastingPercent/100)` 이상인 상태가 2초(200프레임) 이상 유지 (설정 「크루즈 코스팅 여유」 1~10%, 0이면 C 꺼짐; AutoGasTokSpeed 하한은 적용 안 함). 이 설정은 원래 롱컨 차량의 플래너 전용이라 순정 롱컨에서는 다른 효과가 없습니다. 재개 후 감속은 순정 SCC 가 저장된 설정속도로 복귀하며 수행(RES 가 현재 속도로 설정해 버리는 차종이 아닌지 실차 확인 필요).
    - (2026-12-24 보완) ① 재개 요청(RES)이 1프레임뿐이라 놓치면 끝나던 문제 → 순정 SCC 가 켜질 때까지 0.5초마다 재전송(`RETRY`). ② 일시중지 중 `VSetDis` 가 0 으로 읽히면 재개가 영구 불가하던 문제 → 크루즈가 켜져 있던 동안의 설정속도를 기억해 대체 사용. ③ `opendbc_repo/.../hyundai/carcontroller.py` `make_spam_button()` 의 `self.activateCruise` 래치가 브레이크·가스를 밟기 전까지 안 풀려 두 번째 재개부터 RES 가 막히던 문제 → 순정 크루즈가 켜지면(`cruiseState.enabled`) 래치 해제(원본 수정 2줄).
+   - (2026-12-24 추가) 재개 대기 종료/보류 규칙: ① 메인 버튼을 끄면(`available=False`) 대기 종료 ② 내 속도가 `max(30, min(AutoGasTokSpeed, 설정속도) - 5km/h)` 미만으로 내려가면 대기 종료(`DROP_KPH`) ③ 방향지시등이 켜져 있는 동안은 판정만 보류(대기 유지). `cruise.py` 훅이 `CS.cruiseState.available`, 방향지시등을 추가로 전달합니다.
    - 켜기만 하며 끄지 않습니다. 브레이크·가스·SET/RES/±, 롱프레스 캔슬이면 판정을 해제합니다. 설정속도를 넘은 적이 없으면 A는 작동하지 않습니다.
    - 실차 미검증: 일시중지 중 VSetDis 유지 여부, `speed_from_pcm` 설정, 선행차 감지 지연.
 

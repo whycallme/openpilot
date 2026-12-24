@@ -1,4 +1,4 @@
-from openpilot.selfdrive.car.coast_resume import CoastResume, DEBOUNCE, HOLD_C, RETRY
+from openpilot.selfdrive.car.coast_resume import CoastResume, DEBOUNCE, HOLD_C, RETRY, DROP_KPH
 
 
 def run(cr, n, **kw):
@@ -81,4 +81,30 @@ def test_resume_retries_until_scc_on():
   assert not run(cr, RETRY - 1, v_ego_kph=104, latched=False)             # latch cleared by caller
   assert run(cr, 1, v_ego_kph=104, latched=False)                         # RES repeated
   run(cr, 1, enabled=True, latched=False)                                 # SCC back on
+  assert not cr.active
+
+
+def test_main_off_ends_pause():
+  cr = armed()
+  run(cr, 1, available=False)
+  assert not cr.active
+
+
+def test_blinker_holds_off_but_keeps_pause():
+  cr = armed()
+  assert not run(cr, DEBOUNCE * 2, d_rel=40, v_lead_kph=90, blinker=True)
+  assert cr.active
+  assert run(cr, DEBOUNCE, d_rel=40, v_lead_kph=90)
+
+
+def test_slow_drop_ends_pause():
+  cr = armed()
+  run(cr, 1, v_ego_kph=100, tok_kph=80)                                  # floor = min(80,105)-5 = 75
+  assert cr.active
+  run(cr, 1, v_ego_kph=74, tok_kph=80)
+  assert not cr.active
+  cr = armed()                                                           # set speed below tok: A still reachable
+  run(cr, 1, v_ego_kph=76, set_kph=70, tok_kph=80)
+  assert cr.active
+  run(cr, 1, v_ego_kph=29)                                               # MIN_KPH floor
   assert not cr.active

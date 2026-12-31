@@ -56,6 +56,8 @@
 | 0005 | 원본 수정 3줄 + 테스트 | `opendbc_repo/opendbc/car/hyundai/carcontroller.py` (+ `tests/test_jerk.py`) | 메인(크루즈) 버튼 누름/크루즈 꺼짐 중 자동 RES 차단 |
 | 0004 | 원본 수정 13줄(`autoGasTokSpeed`, `CruiseCoastingPercent` 읽기·전달 포함) + 신규 파일 | `openpilot/selfdrive/car/cruise.py` (+ 신규 `coast_resume.py`, `tests/test_coast_resume.py`) | 캔슬 일시중지 후 코스팅 중 자동 크루즈 재개 |
 
+- **2026-12-31 병합:** 원본 `carrot-wip`의 `269756610`까지 반영했습니다. 충돌은 `cruise.py`(양쪽 유지), `dispatcher.py`(`RESET_REMOTE`를 `whycallme`로), `tools.js`(다시 빌드)에서 해결했습니다. 0004 보완으로 `CruiseCoastingPercent`를 `card.py`의 설정 캐시 목록에 넣고, `cruise.py`에 기본값과 가드를 추가했습니다. 실차 미검증.
+
 ## 수정한 부분
 
 0. (0005) `opendbc_repo/opendbc/car/hyundai/carcontroller.py` — `make_spam_button()` 의 `CC.enabled` 분기

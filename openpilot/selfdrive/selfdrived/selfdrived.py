@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import os
 import time
-import threading
 
 import openpilot.cereal.messaging as messaging
 
@@ -13,13 +12,14 @@ from openpilot.common.params import Params
 from openpilot.common.impact_dashcam import ImpactDashcam
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.common.swaglog import cloudlog
-from openpilot.common.runtime_diagnostics import communication_snapshot
+from openpilot.common.runtime_diagnostics import PhaseTiming, RuntimeDiagnostics, communication_snapshot
 from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_specific import CarSpecificEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.camera_config import get_camera_packets
-from openpilot.selfdrive.selfdrived.events import Events, ET, EmptyAlert
+from openpilot.selfdrive.selfdrived.events import Events, ET, EmptyAlert, TeslaBlindspotAlert
+from openpilot.selfdrive.selfdrived.tesla_blindspot import blindspot_advisory
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.impact_detector import ImpactDetector
@@ -78,6 +78,11 @@ class SelfdriveD:
     self.excessive_actuation_check = ExcessiveActuationCheck()
     self.excessive_actuation = self.params.get("Offroad_ExcessiveActuation") is not None
 
+    # Import JetLink's model dependencies before the queued carState socket
+    # starts receiving. The fault flag itself is still checked every cycle.
+    from openpilot.selfdrive.modeld.jetlink.link import fault_active
+    self.jetlink_fault_active = fault_active
+
     # Setup sockets
     self.pm = messaging.PubMaster(['selfdriveState', 'onroadEvents'])
 
@@ -131,7 +136,7 @@ class SelfdriveD:
     self.enabled = False
     self.active = False
     self.mismatch_counter = 0
-    self.vehicle_fault_monitor = VehicleFaultMonitor(self.CP.carFingerprint)
+    self.vehicle_fault_monitor = VehicleFaultMonitor()
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
     self.distance_traveled = 0
@@ -148,6 +153,9 @@ class SelfdriveD:
     self.cutin_audio_tracker = CutinAlertTracker()
     self.radar_only_warning = RadarOnlyWarning(front_radar_distance_delay_s(self.CP))
     self.car_state_time_s = 0.0
+    self.tesla_blindspot = self.params.get_int("TeslaBlindspotAlert") if self.CP.brand == "tesla" else 0
+    self.tesla_mute_stopped = self.tesla_blindspot and self.params.get_bool("TeslaBlindspotMuteStopped")
+    self.car_state_valid = False
     self.dm_uncertain_alerted = False
     self.dm_disabled_prev = False
     self.update_reboot_alerted = False
@@ -160,6 +168,7 @@ class SelfdriveD:
     self.model_startup_complete = False
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
+    self.timing = PhaseTiming()
 
     self.atc_type_last = ""
     self.atc_lane_change_state_last = None
@@ -206,8 +215,7 @@ class SelfdriveD:
     """Compute onroadEvents from carState"""
 
     self.events.clear()
-    from openpilot.selfdrive.modeld.jetlink.link import fault_active
-    if fault_active():
+    if self.jetlink_fault_active():
       self.events.add(EventName.commIssue)
 
     if self.sm['controlsState'].lateralControlState.which() == 'debugState':
@@ -394,7 +402,6 @@ class SelfdriveD:
         self.sm['pandaStates'], self.sm.logMonoTime['pandaStates'] * 1e-9,
         valid=self.sm.all_checks(['pandaStates'])):
       self.events.add(EventName.pandaCanFault)
-    self.vehicle_fault_monitor.add_front_events(CS, self.events)
 
     for i, pandaState in enumerate(self.sm['pandaStates']):
       # All pandas must match the list of safetyConfigs, and if outside this list, must be silent or noOutput
@@ -595,8 +602,12 @@ class SelfdriveD:
     CS = car_state.carState if car_state else self.CS_prev
     if car_state is not None:
       self.car_state_time_s = car_state.logMonoTime * 1e-9
+      self.car_state_valid = car_state.valid
 
+    self.timing.mark("receive")
+    self.work_start_ns = self.timing.wall_ns
     self.sm.update(0)
+    self.timing.mark("sm_update")
 
     if not self.initialized:
       all_valid = CS.canValid and self.sm.all_checks()
@@ -729,6 +740,13 @@ class SelfdriveD:
       # startup block when an early enable request also finds Park/Neutral.
       alerts = [a for a in alerts if a.alert_type != 'wrongGear/noEntry']
       self.AM.alerts.pop('wrongGear/noEntry', None)
+    if self.tesla_blindspot:
+      now = self.car_state_time_s if REPLAY else time.monotonic()
+      if (self.initialized and self.car_state_valid and not any(a.alert_type == 'laneChangeBlocked/warning' for a in alerts)
+          and blindspot_advisory(CS, self.sm, now, self.car_state_time_s, self.tesla_blindspot, self.tesla_mute_stopped)):
+        alerts.append(TeslaBlindspotAlert)
+      else:
+        clear_event_types.add(TeslaBlindspotAlert.event_type)
     self.AM.add_many(self.sm.frame, alerts)
     self.AM.process_alerts(self.sm.frame, clear_event_types)
 
@@ -800,9 +818,12 @@ class SelfdriveD:
     self.events_prev = self.events.names.copy()
 
   def step(self):
+    self.timing.reset()
     CS = self.data_sample()
     self.update_impact_dashcam(CS)
+    self.timing.mark("checks")
     self.update_events(CS)
+    self.timing.mark("events")
     if self.impact_dashcam.pending:
       self.events.add(EventName.impactDetected)
     if self.impact_dashcam.committed:
@@ -813,9 +834,10 @@ class SelfdriveD:
 
     self.update_system_ready_alert(CS)
     self.update_nnff_alert(CS)
+    self.timing.mark("alerts")
 
     self.publish_selfdriveState(CS)
-
+    self.timing.mark("publish")
     self.CS_prev = CS
 
   def read_personality_param(self):
@@ -824,24 +846,35 @@ class SelfdriveD:
     except (ValueError, TypeError):
       return log.LongitudinalPersonality.standard
 
-  def params_thread(self, evt):
-    while not evt.is_set():
-      self.is_metric = self.params.get_bool("IsMetric")
-      self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
-      self.personality = self.read_personality_param()
-      time.sleep(0.1)
+  def _refresh_params(self):
+    self.is_metric = self.params.get_bool("IsMetric")
+    self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
+    self.personality = self.read_personality_param()
 
   def run(self):
-    e = threading.Event()
-    t = threading.Thread(target=self.params_thread, args=(e, ))
+    from openpilot.common.control_io import ControlIO, Tuning
+
+    io = ControlIO()
+    self.params = Tuning(io, self.params, live=('UsbGpuLoading', 'UsbGpuActive', 'DisengageOnAccelerator'))
+    io.every(self._refresh_params, .1)
+    diagnostics = RuntimeDiagnostics('selfdrived', cloudlog.event, peak_metric='cycle_ms', peak_metrics=('work_ms',))
+    diagnostics.defer_reports(io)
+    io.start()
     try:
-      t.start()
+      previous_ns = time.monotonic_ns()
       while True:
         self.step()
         self.rk.monitor_time()
+        # Correlate the longest cycle with its own phases and the age of the
+        # consumed carState. The socket is queued, so a stall can span many inputs.
+        now_ns = self.timing.wall_ns
+        cycle_ms = (now_ns - previous_ns) / 1e6
+        previous_ns = now_ns
+        age_ms = (now_ns * 1e-9 - self.car_state_time_s) * 1000 if self.car_state_time_s else float('nan')
+        diagnostics.record(cycle_ms=cycle_ms, work_ms=(now_ns - self.work_start_ns) / 1e6,
+                           car_state_age_ms=age_ms, **self.timing.metrics)
     finally:
-      e.set()
-      t.join()
+      io.close()
 
 
 def main():

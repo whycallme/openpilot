@@ -2,7 +2,7 @@
 import math
 import time
 
-from openpilot.selfdrive.car.parallax_auto import DECEL_ONLY, REQUESTS
+from openpilot.selfdrive.car.parallax_auto import DECEL_ONLY, LONG_ONLY, READY, REQUESTS
 from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
 
 FRAME_BUDGET = .050
@@ -38,7 +38,7 @@ def valid_input(mode, sm, main, extra, calibrated, now):
 
 def wire_mode(cs, mode):
   if mode == 3:
-    return 1 if cs.parallaxAutoState in DECEL_ONLY else 2
+    return 1 if cs.parallaxAutoState in LONG_ONLY else 2
   return mode
 
 
@@ -57,8 +57,7 @@ def request(mode, sm, main, extra, calibrated, now):
   from jetlink.parallax_wire import motion
   cs = sm['carState']
   if not engaged(cs, mode):
-    # Valid history only. A zeroed packet still resets the current stream.
-    mode = 0
+    mode = READY if mode == 3 and getattr(cs, 'parallaxAutoState', 0) == READY else 0
   elif mode == 3:
     mode = wire_mode(cs, mode)
   return motion(mode, motion_speed(cs), sm['controlsState'].curvature, cs.leftBlinker, cs.rightBlinker, main.frame_id, main.timestamp_eof,
@@ -79,7 +78,7 @@ def publish(outputs, action, mode, sm, main, extra, calibrated, started):
   action.parallaxAcceleration = float(accel)
   if mode == 3:
     action.parallaxSection = cs.parallaxAutoState
-  action.parallaxShouldStop = bool(stop) and not (mode == 3 and actual == 1)
+  action.parallaxShouldStop = bool(stop) and not (mode == 3 and cs.parallaxAutoState in DECEL_ONLY)
   if actual == 2:
     action.parallaxCurvature = float(curvature)
   action.parallaxMode = mode

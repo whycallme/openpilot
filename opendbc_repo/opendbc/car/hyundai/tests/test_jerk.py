@@ -30,7 +30,8 @@ def test_canfd_parking_brake_states(parking_brake_state, active):
   (True, True, True),
 ])
 def test_canfd_longitudinal_interlock_sources(brake_hold_active, parking_brake, active):
-  CS = SimpleNamespace(out=SimpleNamespace(brakeHoldActive=brake_hold_active, parkingBrake=parking_brake))
+  CS = SimpleNamespace(out=SimpleNamespace(brakeHoldActive=brake_hold_active, parkingBrake=parking_brake,
+                                      cruiseState=SimpleNamespace(enabled=False)))
   assert longitudinal_interlock_active(CS) is active
 
 
@@ -53,7 +54,8 @@ def test_canfd_hold_interlock_blocks_all_automatic_button_paths(brake_hold_activ
   controller.activateCruise = 1
   controller.MainMode_ACC_trigger = 6
   controller.LFA_trigger = 6
-  CS = SimpleNamespace(out=SimpleNamespace(brakePressed=False, brakeHoldActive=brake_hold_active, parkingBrake=parking_brake))
+  CS = SimpleNamespace(out=SimpleNamespace(brakePressed=False, brakeHoldActive=brake_hold_active, parkingBrake=parking_brake,
+                                      cruiseState=SimpleNamespace(enabled=False)))
 
   assert controller.create_button_messages(SimpleNamespace(), CS, use_clu11=False) == []
   assert controller.make_spam_button(SimpleNamespace(), CS) == 0
@@ -85,7 +87,7 @@ def test_cancel_request_never_becomes_stock_cruise_resume(activation):
   CC = SimpleNamespace(enabled=False, hudControl=SimpleNamespace(setSpeed=20, leadVisible=True))
   CS = SimpleNamespace(is_metric=True, cruise_buttons=[0], out=SimpleNamespace(
     brakePressed=False, gasPressed=False, brakeHoldActive=False, parkingBrake=False,
-    vEgo=20, activateCruise=activation, cruiseState=SimpleNamespace(speed=20)))
+    vEgo=20, activateCruise=activation, cruiseState=SimpleNamespace(speed=20, enabled=False)))
   assert controller.make_spam_button(CC, CS) == (1 if activation > 0 else 0)
   assert controller.activateCruise == int(activation > 0)
 

@@ -1052,3 +1052,12 @@ def test_trial_lfa_auto_delayed_second_release_and_long_press(monkeypatch):
   assert helper.useLaneLineSpeedApply == 50
   assert not helper.parallax_auto.paused and not helper.parallax_auto.pending_manual
   assert helper.parallax_auto.tap_time is None
+
+
+@pytest.mark.parametrize("enabled, expected", [(False, 70), (True, 30)])
+def test_cruise_main_button_takes_current_speed_until_engaged(enabled, expected):
+  helper, _, CC = make_cruise_helper(30, 2, carrot_cruise_active=False, cruise_enabled=enabled, cruise_speed_at_brake=90)
+  helper._prepare_buttons = lambda CS, v_cruise_kph, remote=None: (v_cruise_kph, 0, False)
+  CS = car.CarState(buttonEvents=[{'type': 'mainCruise', 'pressed': True}])
+
+  assert helper._update_cruise_buttons(CS, CC, 30) == expected

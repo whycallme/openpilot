@@ -900,6 +900,12 @@ class VCruiseCarrot:
     if self._carrot_cruise_mode == 3:
       # The legacy flag also selects fixed deceleration on some cars.
       self.carrot_cruise_active = False
+    # The stock CRUISE button engages at the current speed. Without this the old set speed
+    # (30 floor) survives and button spam drags the car's SCC down to it.
+    if not CC.enabled and any(b.type == ButtonType.mainCruise for b in CS.buttonEvents):
+      v_cruise_kph = self._current_speed_for_initial_resume()
+      self._v_cruise_kph_at_brake = 0
+      self._cruise_speed_initialized = True
     updated_speed = self._update_cruise_state(CS, CC, v_cruise_kph)
     # Keep automatic engagement/disengagement checks, but let an explicit SET/RES
     # own the speed selected on this frame (e.g. simultaneous pedal release).

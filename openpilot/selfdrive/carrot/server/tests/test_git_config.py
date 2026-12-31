@@ -658,7 +658,7 @@ def test_web_checkout_never_fetched_branch_on_shallow_clone(web_dispatcher, api,
 def test_web_repo_fetch_on_shallow_clone_restores_tracked_upstream(web_dispatcher, api):
   dispatcher, device, _ = web_dispatcher
   seed, remotes, _ = shallow_layout(device)
-  git(device, "config", f"url.{remotes['origin'].as_uri()}.insteadOf", "https://github.com/ajouatom/openpilot.git")
+  git(device, "config", f"url.{remotes['origin'].as_uri()}.insteadOf", dispatcher.RESET_REMOTE)
   git(device, "update-ref", "-d", "refs/remotes/origin/carrot-wip")
   git(device, "update-ref", "refs/remotes/origin/gone", "HEAD")
   result = dispatch(dispatcher, api, "git_reset_repo_fetch")
@@ -701,7 +701,7 @@ def test_web_repo_reset_on_shallow_clone_lists_server_branches_and_uses_current_
   # Review 12-08: the reset list came from `git branch -r` (only fetched refs) and a stale foreign ref reset to an old commit.
   dispatcher, device, _ = web_dispatcher
   seed, remotes, _ = shallow_layout(device)
-  git(device, "config", f"url.{remotes['origin'].as_uri()}.insteadOf", "https://github.com/ajouatom/openpilot.git")
+  git(device, "config", f"url.{remotes['origin'].as_uri()}.insteadOf", dispatcher.RESET_REMOTE)
   result = dispatch(dispatcher, api, "git_reset_repo_fetch")
   assert result["ok"], result
   server = {line.split("\t")[1].removeprefix("refs/heads/") for line in git(device, "ls-remote", "--heads", "origin").splitlines()}
